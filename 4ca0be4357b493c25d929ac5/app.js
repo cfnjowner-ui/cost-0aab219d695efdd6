@@ -125,7 +125,7 @@ function chart(l){var Wd=1100,Hh=260,L=60,R=20,T=14,B=30,n=12,m=l.monthly;
  s+='<polyline fill="none" stroke="#e0a100" stroke-width="2" stroke-dasharray="6 4" points="'+tg.map(function(v,i){return (L+i*bw+bw/2)+','+y(v)}).join(' ')+'"/>';
  s+='</svg><p class="note">Bars = monthly $ (green = best months, red = one-off). Dashed gold = average target month '+EST()+'.</p>';return s}
 /* ---------- projects ---------- */
-var REMOVED=['P08'];
+var REMOVED=['P01','P08'];
 function projects(){var p=load(LS.p,null)||D.projects;return p.filter(function(x){return REMOVED.indexOf(x.id)<0})}
 function setProjects(p){save(LS.p,p)}
 function pillState(p){return p.review_state==='cliff-confirmed'?'<span class="pill ok">Cliff-confirmed</span>':'<span class="pill bot">Bot-suggested</span>'}
