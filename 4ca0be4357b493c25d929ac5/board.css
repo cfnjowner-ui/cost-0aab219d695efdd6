@@ -128,3 +128,18 @@ button.lnk{align-self:flex-start;font-size:.78rem;padding:3px 8px}
 .gcumrow,.ghead{min-height:0}
 @media (max-width:600px){.glab{width:150px;min-width:150px;font-size:.72rem}.gadd{left:160px}}
 @media (max-width:600px){.gtodaywrap{left:150px}}
+
+/* v2.3: accrued column + suggestions under each line */
+table.t-proj{table-layout:fixed;width:100%}
+table.t-proj col.c-line{width:40%}
+table.t-proj col.c-amt{width:15%}
+table.t-proj td,table.t-proj th{overflow-wrap:break-word;word-break:normal}
+table.t-proj td.n,table.t-proj th.n{white-space:normal}
+table.t-proj .suggest{font-size:.8rem;line-height:1.35;color:var(--ink);margin-top:6px}
+table.t-proj .hist-m{display:none}
+@media (max-width:700px){
+ table.t-proj col.c-line{width:46%}
+ table.t-proj col.c-amt{width:27%}
+ table.t-proj th.hist,table.t-proj td.hist,table.t-proj col.hist{display:none}
+ table.t-proj .hist-m{display:block}
+}
