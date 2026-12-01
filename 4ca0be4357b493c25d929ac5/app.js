@@ -1,6 +1,6 @@
-/* CF NJ Ops Cost Focus Board v1 (local draft). Data: data.js (built by pipeline/build_data.py) or, when hosted, data.enc.json (AES-GCM, access code). */
+/* CF NJ Ops Cost Focus Board v2 (Live + Big Rocks in v2.js). Data: data.js (built by pipeline/build_data.py) or, when hosted, data.enc.json (AES-GCM, access code). */
 'use strict';
-var D=null, VIEW='heat', SEL=null;
+var D=null, VIEW='live', SEL=null;
 var LS={w:'ccb_weights_v1',a:'ccb_attain_v1',p:'ccb_projects_v1',m:'ccb_sizemode_v1',k:'ccb_code_v1'};
 var KEYS=[['control','Controllability','How much Cliff and his team decide this cost (5 = fully)'],['lead_time','Lead time','How fast a change shows up in the numbers (5 = next month)'],['effort','Effort','How little work it takes (5 = a phone call)'],['known_fix','Known fix','Is there a specific, already-identified fix? (5 = yes, sized)']];
 var STATUSES=['Idea','Planned','In progress','Done','Parked'];
@@ -41,7 +41,7 @@ function start(){
  go(VIEW);
 }
 function go(t){VIEW=t;document.querySelectorAll('#tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.t===t)});
- var f={heat:vHeat,rank:vRank,drill:vDrill,proj:vProj,score:vScore,src:vSrc}[t]||vHeat; $('#main').innerHTML=f(); bind(t); window.scrollTo(0,0)}
+ if(!D.live&&(t==='live'||t==='rocks'))t=VIEW='heat'; var f={live:vLive,rocks:vRocks,heat:vHeat,rank:vRank,drill:vDrill,proj:vProj,score:vScore,src:vSrc}[t]||vHeat; $('#main').innerHTML=f(); bind(t); if(typeof bindV2==='function')bindV2(t); window.scrollTo(0,0)}
 function openLine(id){SEL=id;go('drill')}
 function tiles(){var r=ranked(),tot=r.reduce(function(s,x){return s+x.size},0),pz=r.reduce(function(s,x){return s+x.prize},0);
  var gap=D.allowance.ttm-D.actual_ttm;
