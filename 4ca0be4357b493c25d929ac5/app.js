@@ -40,7 +40,7 @@ function start(){
  var q=new URLSearchParams(location.search); if(q.get('view'))VIEW=q.get('view'); if(q.get('line'))SEL=q.get('line');
  go(VIEW);
 }
-function go(t){VIEW=t;document.querySelectorAll('#tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.t===t)});
+function go(t){if(t==='proj')t='rocks';VIEW=t;document.querySelectorAll('#tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.t===t)});
  if(!D.live&&(t==='live'||t==='rocks'))t=VIEW='heat'; var f={live:vLive,rocks:vRocks,heat:vHeat,rank:vRank,drill:vDrill,proj:vProj,score:vScore,src:vSrc}[t]||vHeat; $('#main').innerHTML=f(); bind(t); if(typeof bindV2==='function')bindV2(t); window.scrollTo(0,0)}
 function openLine(id){SEL=id;go('drill')}
 function tiles(){var r=ranked(),tot=r.reduce(function(s,x){return s+x.size},0),pz=r.reduce(function(s,x){return s+x.prize},0);
@@ -126,7 +126,12 @@ function chart(l){var Wd=1100,Hh=260,L=60,R=20,T=14,B=30,n=12,m=l.monthly;
  s+='</svg><p class="note">Bars = monthly $ (green = best months, red = one-off). Dashed gold = average target month '+EST()+'.</p>';return s}
 /* ---------- projects ---------- */
 var REMOVED=['P01','P08'];
-function projects(){var p=load(LS.p,null)||D.projects;return p.filter(function(x){return REMOVED.indexOf(x.id)<0})}
+var EDIT_ALL=['status','owner','next_step','review_state','confirmed_by','confirmed_on','updated'],EDIT_OPEN=['idea','line','est_savings','est_basis'];
+function projects(){var base=D.projects,loc=load(LS.p,null);if(!loc)return base.filter(function(x){return REMOVED.indexOf(x.id)<0}).map(function(x){return Object.assign({},x)});
+ var lm={};loc.forEach(function(p){lm[p.id]=p});
+ var out=base.map(function(b){var l=lm[b.id],o=Object.assign({},b);if(l){EDIT_ALL.forEach(function(k){if(l[k]!==undefined)o[k]=l[k]});if(!b.bounty_project)EDIT_OPEN.forEach(function(k){if(l[k]!==undefined)o[k]=l[k]})}return o});
+ loc.forEach(function(p){if(!base.some(function(b){return b.id===p.id}))out.push(p)});
+ return out.filter(function(x){return REMOVED.indexOf(x.id)<0})}
 function setProjects(p){save(LS.p,p)}
 function pillState(p){return p.review_state==='cliff-confirmed'?'<span class="pill ok">Cliff-confirmed</span>':'<span class="pill bot">Bot-suggested</span>'}
 function vProj(){var P=projects();

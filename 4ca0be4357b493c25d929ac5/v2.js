@@ -61,53 +61,110 @@ function vLive(){var v=LV(),h=v.history,e=v.estimates,cur=e[e.length-1],prev=e[0
  var crow=function(dep){return '<tr><td>'+dep+'</td>'+wk.map(function(w){var x=c.weeks.find(function(y){return y.week===w&&y.dept===dep});return '<td class="n">'+(x?x.ot_pct.toFixed(1)+'%':'—')+'</td>'}).join('')+'</tr>'};
  out+='<section class="panel"><h2>Overtime watch (department level)</h2><p class="note">Time clock last pull: <b>'+esc(c.last_pull)+'</b>'+(c.stale?' <span class="pill flag">STALE</span> reconnect pending':'')+'. OT hours as a share of hours worked, by week. '+esc(c.note)+'</p><div class="tw"><table class="t"><thead><tr><th>Week of</th>'+wk.map(function(w){return '<th class="n">'+w.slice(5)+'</th>'}).join('')+'</tr></thead><tbody>'+crow('Factory')+crow('Installer')+'</tbody></table></div></section>';
  return out}
-/* ---------- Big Rocks tab ---------- */
-function rocks(){return load(LS2.r,{})}
-function rockOf(p){var r=rocks()[p.id]||{};return {picked:!!r.picked,start:r.start||'',days:r.days==null?30:r.days,payoff:r.payoff==null?(p.est_savings||0):r.payoff,kind:r.kind||'measurable',under_day:!!r.under_day}}
+/* ---------- Big Rocks & Projects (one tab) + planning Gantt ---------- */
+var LSG='ccb_gantt_v1', GPX=3;
+function BR(){return LV().bounty}
+function approvedOf(p){var a=(BR().approved||{})[p.id];return a||null}
+function easeLabel(e){return e?(e+' · '+((BR().ease_labels||{})[e]||'')):'—'}
+function gstate(){var s=load(LSG,null);if(!s)s={order:[],rows:{}};var P=projects();
+ P.forEach(function(p){if(s.order.indexOf(p.id)<0)s.order.push(p.id);if(!s.rows[p.id]&&p.plan_start)s.rows[p.id]={start:p.plan_start,days:p.plan_days||30,on:true}});
+ s.order=s.order.filter(function(id){return P.some(function(p){return p.id===id})});return s}
+function gsave(s){save(LSG,s)}
 function addDays(s,n){var d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)}
+function dDiff(a,b){return Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5)}
 function fmtD(s){return s?new Date(s+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—'}
-function bountyCalc(p,r){var B=LV().bounty,pay=+r.payoff||0;if(pay<B.min_savings_to_qualify)return 0;var b=pay*(r.kind==='bet'?B.bet_pct:B.measurable_pct);if(r.under_day)b*=B.under_one_day_build_factor;b=Math.min(b,B.max_per_project);return Math.floor(b/B.round_down_to)*B.round_down_to}
-function approved(p){var a=LV().bounty.approved||{};return !!a[p.id]}
-function vRocks(){var B=LV().bounty,P=projects(),anyA=Object.keys(B.approved||{}).length>0;
- var items=P.map(function(p,i){var r=rockOf(p),live=r.start?addDays(r.start,+r.days||0):'',proof=live?addDays(live,B.proof_days):'',pot=bountyCalc(p,r),ok=approved(p);return {p:p,i:i,r:r,live:live,proof:proof,pot:pot,ok:ok,amt:ok?pot:0}});
- var picked=items.filter(function(x){return x.r.picked}),open=picked.filter(function(x){return x.p.status==='In progress'||x.p.status==='Planned'});
- var apprTot=Math.min(B.max_per_year,items.reduce(function(s,x){return s+x.amt},0));
- var out='<section class="panel wide"><h2>Big Rocks</h2>'+
- (anyA?'':'<div class="banner">Bounty projects pending Andrew approval. Bounty $ show as $0 until Andrew approves a project. You can still pick, plan and start projects here.</div>')+
- '<div class="kv"><div><span>On your list</span><b>'+picked.length+'</b></div><div><span>Open now (planned / in progress)</span><b class="'+(open.length>B.max_open?'bad':'')+'">'+open.length+' of '+B.max_open+' max</b></div><div><span>Approved bounties this plan year</span><b>'+usdF(apprTot)+'</b></div><div><span>Yearly bounty cap</span><b>'+usdF(B.max_per_year)+'</b></div></div>'+
- (open.length>B.max_open?'<p class="note bad">More than '+B.max_open+' projects are open at once; only '+B.max_open+' can earn a bounty at a time.</p>':'')+
- '<ul class="tight"><li>Bounty = '+Math.round(B.measurable_pct*100)+'% of a year\'s measured savings ('+Math.round(B.bet_pct*100)+'% for a bet that can\'t be measured directly), only on projects saving '+usdF(B.min_savings_to_qualify)+'+ a year.</li><li>Max '+usdF(B.max_per_project)+' per project and '+usdF(B.max_per_year)+' a year; '+B.max_open+' open at once. Builds that take under a day earn half. Rounded down to $'+B.round_down_to+'.</li><li>Paid after a '+B.proof_days+'-day proof period from go-live.</li><li>Only Andrew approves a bounty project. The board can\'t.</li></ul>'+
- '<div class="toolbar"><button id="rjson">Export plan (JSON)</button><button id="rcsv">Export CSV</button><label class="btn">Import JSON<input id="rimp" type="file" accept=".json,application/json" hidden></label><button id="rreset">Reset my edits</button></div><p class="note">Edits save in this browser. Export to keep a copy or send it to Andrew.</p></section>';
- /* timeline */
- var tl=picked.filter(function(x){return x.r.start});
- if(tl.length){var t0=tl.reduce(function(m,x){return x.r.start<m?x.r.start:m},tl[0].r.start),t1=tl.reduce(function(m,x){return x.proof>m?x.proof:m},tl[0].proof);
-  var span=Math.max(1,(new Date(t1)-new Date(t0))/864e5),pos=function(s){return ((new Date(s)-new Date(t0))/864e5/span*100).toFixed(2)};
-  var today=new Date().toISOString().slice(0,10);
-  out+='<section class="panel wide"><h2>Bounty timeline</h2><p class="note">Build → go-live → '+B.proof_days+'-day proof → bounty. Bounties only; the monthly bonus isn\'t shown here.</p><div class="tl">'+
-  (today>=t0&&today<=t1?'<div class="tl-today" style="left:'+pos(today)+'%"><span>today</span></div>':'')+
-  tl.map(function(x){var a=pos(x.r.start),b=pos(x.live),c=pos(x.proof);return '<div class="tl-row"><div class="tl-lab"><b>'+esc(x.p.id)+'</b> '+esc(x.p.idea)+'</div><div class="tl-track"><div class="tl-build" style="left:'+a+'%;width:'+Math.max(.5,b-a)+'%" title="Build '+fmtD(x.r.start)+' – '+fmtD(x.live)+'"></div><div class="tl-proof" style="left:'+b+'%;width:'+Math.max(.5,c-b)+'%" title="Proof '+fmtD(x.live)+' – '+fmtD(x.proof)+'"></div><div class="tl-pay '+(x.ok?'ok':'pend')+'" style="left:'+c+'%;transform:translateX('+(c>88?'-100%':'-50%')+')" title="Bounty date '+fmtD(x.proof)+'">'+(x.ok?usd(x.amt):'pending')+'</div></div></div>'}).join('')+
-  '<div class="tl-axis"><span>'+fmtD(t0)+'</span><span>'+fmtD(t1)+'</span></div></div><div class="note"><span class="sw b"></span> build &nbsp; <span class="sw p"></span> '+B.proof_days+'-day proof &nbsp; ◆ bounty date</div></section>'}
- else out+='<section class="panel wide"><h2>Bounty timeline</h2><p class="note">Tick “On my list” and set a start date on a project below to see it here.</p></section>';
- /* cards */
- out+='<section class="panel wide"><h2>Projects</h2><div class="pgrid">'+items.map(function(x){var p=x.p,r=x.r;
-  return '<div class="pcard rock'+(r.picked?' on':'')+'" data-id="'+esc(p.id)+'"><div class="phead"><span class="pid">'+esc(p.id)+'</span><label class="pick"><input type="checkbox" data-r="picked"'+(r.picked?' checked':'')+'> On my list</label>'+(x.ok?'<span class="pill ok">Bounty approved</span>':'<span class="pill bot">Pending Andrew approval</span>')+'</div>'+
-  '<div class="ptitle">'+esc(p.idea)+'</div>'+
-  '<div class="frow"><label class="fl">Status<select data-p="status">'+STATUSES.map(function(s){return '<option'+(s===p.status?' selected':'')+'>'+s+'</option>'}).join('')+'</select></label><label class="fl">Kind<select data-r="kind"><option value="measurable"'+(r.kind==='measurable'?' selected':'')+'>Measurable</option><option value="bet"'+(r.kind==='bet'?' selected':'')+'>Bet</option></select></label></div>'+
-  '<div class="frow"><label class="fl">Start<input type="date" data-r="start" value="'+esc(r.start)+'"></label><label class="fl">Build days<input type="number" min="0" data-r="days" value="'+esc(r.days)+'"></label></div>'+
-  '<div class="frow"><label class="fl">Payoff $/yr '+EST()+'<input class="txt" inputmode="numeric" data-r="payoff" value="'+(r.payoff||'')+'"></label><label class="fl">Build under a day<select data-r="under_day"><option value="0">No</option><option value="1"'+(r.under_day?' selected':'')+'>Yes</option></select></label></div>'+
-  '<div class="kv sm"><div><span>Go-live</span><b>'+fmtD(x.live)+'</b></div><div><span>Bounty date</span><b>'+fmtD(x.proof)+'</b></div><div><span>Bounty</span><b>'+usdF(x.amt)+'</b>'+(x.ok?'':'<em class="note">'+usdF(x.pot)+' if approved</em>')+'</div></div></div>'}).join('')+'</div></section>';
+function monthKey(s){return s.slice(0,7)}
+function nextMonth(k){var y=+k.slice(0,4),m=+k.slice(5,7)+1;if(m>12){m=1;y++}return y+'-'+String(m).padStart(2,'0')}
+function mLabel(k){return new Date(k+'-15T12:00:00').toLocaleString('en-US',{month:'short',year:'2-digit'})}
+function todayS(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function planYear(k){var st=LV().plan.plan_year_start.slice(0,7),y0=+st.slice(0,4),m0=+st.slice(5,7),y=+k.slice(0,4),m=+k.slice(5,7);return Math.floor(((y-y0)*12+(m-m0))/12)}
+/* one row of the plan: dates and bounty */
+function planRows(){var s=gstate(),P=projects(),B=BR();
+ var rows=s.order.map(function(id){var p=P.find(function(x){return x.id===id}),r=s.rows[id];if(!p)return null;var a=approvedOf(p);
+  var on=!!(r&&r.on&&r.start),done=!!(r&&r.done),live=on?(done&&r.done_on?r.done_on:addDays(r.start,+r.days||0)):'',proof=live?addDays(live,B.proof_days):'',pay=proof?nextMonth(monthKey(proof)):'';
+  return {p:p,r:r||{},on:on,done:done,live:live,proof:proof,pay:pay,a:a,bounty:a?a.bounty:0,paid:0}}).filter(Boolean);
+ /* yearly cap by plan year, in payout order */
+ var used={};rows.filter(function(x){return x.a&&x.on}).sort(function(x,y){return x.proof<y.proof?-1:1}).forEach(function(x){var py=planYear(x.pay),u=used[py]||0,cap=B.max_per_year==null?1e12:B.max_per_year;x.paid=Math.max(0,Math.min(x.bounty,cap-u));used[py]=u+x.paid});
+ return rows}
+function openOverlap(rows){var b=rows.filter(function(x){return x.on}),mx=0,when='';b.forEach(function(x){var d=x.r.start,n=b.filter(function(y){return y.r.start<=d&&y.live>d}).length;if(n>mx){mx=n;when=d}});return {max:mx,when:when}}
+function gantt(rows){var B=BR(),t=todayS(),on=rows.filter(function(x){return x.on});
+ var first=on.reduce(function(m,x){return x.r.start<m?x.r.start:m},t);first=first<t?first:t;var m0=monthKey(first),last=on.reduce(function(m,x){return x.pay>m?x.pay:m},m0);
+ var months=[m0];while(months.length<15||months[months.length-1]<last)months.push(nextMonth(months[months.length-1]));
+ var d0=m0+'-01',dEnd=nextMonth(months[months.length-1])+'-01',W=dDiff(d0,dEnd)*GPX,x=function(s){return dDiff(d0,s)*GPX};
+ /* cumulative payout by month */
+ var byM={};rows.forEach(function(r){if(r.paid)byM[r.pay]=(byM[r.pay]||0)+r.paid});var cum=0,tot=rows.reduce(function(s,r){return s+r.paid},0),Hc=96;
+ var cs='<svg class="gcum" width="'+W+'" height="'+Hc+'" viewBox="0 0 '+W+' '+Hc+'">';
+ months.forEach(function(k){cum+=byM[k]||0;var xa=x(k+'-01'),w=x(nextMonth(k)+'-01')-xa,h=tot?Math.round(cum/tot*(Hc-34)):0;
+  cs+='<rect x="'+(xa+3)+'" y="'+(Hc-16-h)+'" width="'+(w-6)+'" height="'+h+'" fill="#0e7c86" opacity="'+(byM[k]?1:.35)+'"><title>'+mLabel(k)+': '+usdF(cum)+' paid so far'+(byM[k]?' (+'+usdF(byM[k])+' this month)':'')+'</title></rect>';
+  if(byM[k])cs+='<text x="'+(xa+w/2)+'" y="'+(Hc-20-h)+'" font-size="10" text-anchor="middle" class="slab">'+usd(cum)+'</text>';
+  cs+='<text x="'+(xa+w/2)+'" y="'+(Hc-4)+'" font-size="10" text-anchor="middle">'+mLabel(k)+'</text>'});
+ cs+='</svg>';
+ var head='<div class="gmonths" style="width:'+W+'px">'+months.map(function(k){var xa=x(k+'-01');return '<div class="gm" style="left:'+xa+'px;width:'+(x(nextMonth(k)+'-01')-xa)+'px">'+mLabel(k)+'</div>'}).join('')+'</div>';
+ var tl=(t>=d0&&t<dEnd)?'<div class="gtoday" style="left:'+x(t)+'px"><span>today</span></div>':'';
+ var body=rows.map(function(r,i){var p=r.p,lab='<div class="glab"><span class="gord"><button data-mv="-1" data-id="'+esc(p.id)+'" aria-label="Move up"'+(i?'':' disabled')+'>▲</button><button data-mv="1" data-id="'+esc(p.id)+'" aria-label="Move down"'+(i<rows.length-1?'':' disabled')+'>▼</button></span><span class="gname"><b>'+esc(p.id)+'</b> '+esc(shortIdea(p.idea))+'<em>'+(r.a?'Bounty '+usdF(r.bounty):'Pending approval')+'</em></span></div>';
+  if(!r.on)return '<div class="grow">'+lab+'<div class="gtrack" style="width:'+W+'px"><button class="gadd" data-add="'+esc(p.id)+'">+ Add to plan</button></div></div>';
+  var xs=x(r.r.start),xl=x(r.live),xp=x(r.proof);
+  return '<div class="grow">'+lab+'<div class="gtrack" style="width:'+W+'px">'+
+   '<div class="gbar'+(r.done?' done':'')+'" data-g="'+esc(p.id)+'" style="left:'+xs+'px;width:'+Math.max(GPX,xl-xs)+'px" title="Build '+fmtD(r.r.start)+' → '+fmtD(r.live)+'">'+(r.done?'✓':'')+'<span class="ghandle" data-h="1"></span></div>'+
+   '<div class="gproof" style="left:'+xl+'px;width:'+(xp-xl)+'px" title="'+B.proof_days+'-day proving window '+fmtD(r.live)+' → '+fmtD(r.proof)+'"></div>'+
+   '<div class="gmark '+(r.a?'ok':'pend')+'" style="left:'+xp+'px" title="Proven '+fmtD(r.proof)+(r.a?'; paid with the '+mLabel(r.pay)+' payment':'')+'">◆ '+(r.a?usd(r.paid)+(r.paid<r.bounty?' (cap)':''):'pending')+'</div>'+
+   '<div class="glive" style="left:'+xl+'px" title="'+(r.done?'Completed ':'Go-live ')+fmtD(r.live)+'"></div></div></div>'}).join('');
+ return '<div class="gcumhead"><b>Projected bounty paid, cumulative by month:</b> '+usdF(tot)+' total'+'</div>'+
+  '<div class="gwrap" id="gwrap"><div class="ginner" style="width:'+(W+230)+'px"><div class="grow gcumrow"><div class="glab"></div><div class="gtrack nob" style="width:'+W+'px">'+cs+'</div></div>'+
+  '<div class="grow ghead"><div class="glab"><b>Project</b></div><div class="gtrack nob" style="width:'+W+'px">'+head+'</div></div><div class="gbody">'+body+'<div class="gtodaywrap">'+tl+'</div></div></div></div>'+
+  '<div class="note glegend"><span class="sw b"></span> build (drag to move, drag the right edge to change length) <span class="sw p"></span> '+B.proof_days+'-day proving window <span class="gmk">◆</span> bounty, paid with the next monthly payment <span class="sw t"></span> today</div>'}
+function shortIdea(s){s=String(s||'');var i=s.indexOf(':');return i>0&&i<34?s.slice(0,i):(s.length>46?s.slice(0,44)+'…':s)}
+function vRocks(){var B=BR(),rows=planRows(),P=projects(),nA=Object.keys(B.approved||{}).length,ov=openOverlap(rows);
+ var aTot=rows.reduce(function(s,r){return s+(r.a?r.bounty:0)},0),pTot=rows.reduce(function(s,r){return s+r.paid},0),payoffA=rows.reduce(function(s,r){return s+(r.a?r.a.payoff:0)},0);
+ var out='<section class="panel wide"><h2>Big Rocks &amp; Projects</h2>'+
+ (nA?'<div class="banner ok">'+nA+' approved bounty projects. Other projects stay <b>pending Andrew approval</b> ($0 bounty) until he approves them.</div>':'<div class="banner">Bounty projects pending Andrew approval. Bounty $ show as $0 until Andrew approves a project.</div>')+
+ '<div class="kv"><div><span>Approved bounties</span><b>'+usdF(aTot)+'</b></div><div><span>Their expected payoff '+EST()+'</span><b>'+usdF(payoffA)+'/yr</b></div><div><span>Projected paid on this plan</span><b>'+usdF(pTot)+'</b></div><div><span>Most builds open at once</span><b class="'+(ov.max>B.max_open?'bad':'')+'">'+ov.max+' of '+B.max_open+' max</b></div></div>'+
+ (ov.max>B.max_open?'<p class="note bad">More than '+B.max_open+' builds overlap around '+fmtD(ov.when)+'. Keep '+B.max_open+' or fewer open at once.</p>':'')+
+ (pTot<aTot&&rows.some(function(r){return r.a&&r.on})?'<p class="note">The yearly bounty limit ('+usdF(B.max_per_year)+' per plan year) trims '+usdF(aTot-pTot)+' on this plan.</p>':'')+
+ '<ul class="tight"><li>A bounty is never more than '+Math.round(B.max_pct_of_payoff*100)+'% of the project\'s expected yearly payoff. Harder projects keep closer to the full '+Math.round(B.max_pct_of_payoff*100)+'%; easy ones earn less.</li><li>Paid once the project has been proven working for '+B.proof_days+' days after completion, in the next monthly payment.</li><li>Only Andrew approves a bounty project. The board can\'t.</li></ul></section>';
+ out+='<section class="panel wide"><h2>Plan</h2><p class="note">Drag a build bar to change its start, drag its right edge to change how long it takes, or use the fields on each project below. ▲▼ reorders. Mark a project complete when it\'s done: its '+B.proof_days+'-day proving window starts that day.</p>'+gantt(rows)+
+ '<div class="toolbar"><button id="padd">+ Add project</button><button id="rjson">Export plan (JSON)</button><button id="rcsv">Export CSV</button><label class="btn">Import JSON<input id="rimp" type="file" accept=".json,application/json" hidden></label><button id="rreset">Reset my edits</button></div><p class="note">Edits save in this browser. Export to keep a copy or send it to Andrew.</p></section>';
+ var lineOpts=function(v){return '<option value="">Business-wide</option>'+D.lines.filter(function(l){return !l.hidden_amount}).map(function(l){return '<option value="'+l.id+'"'+(l.id===v?' selected':'')+'>'+esc(l.name)+'</option>'}).join('')};
+ out+='<section class="panel wide"><h2>Projects</h2><div class="pgrid">'+rows.map(function(x){var p=x.p,r=x.r,a=x.a,bp=!!p.bounty_project||!!a,confirmed=p.review_state==='cliff-confirmed';
+  return '<div class="pcard rock'+(a?' on':'')+'" data-id="'+esc(p.id)+'"><div class="phead"><span class="pid">'+esc(p.id)+'</span>'+(a?'<span class="pill ok">Bounty approved</span>':'<span class="pill bot">Pending Andrew approval</span>')+(confirmed?'':'<button data-act="confirm">Confirm</button>')+'</div>'+
+  (bp?'<div class="ptitle">'+esc(p.idea)+'</div>':'<label class="fl">Project<textarea data-f="idea" rows="2">'+esc(p.idea)+'</textarea></label>')+
+  (p.outcome?'<div class="note">'+esc(p.outcome)+'</div>':'')+
+  '<div class="kv sm"><div><span>Expected payoff '+EST()+'</span><b>'+(a?usdF(a.payoff)+'/yr':(p.est_savings?usdF(p.est_savings)+'/yr':'not sized'))+'</b></div><div><span>Ease</span><b>'+easeLabel(a?a.ease:p.ease)+'</b></div><div><span>Bounty</span><b>'+usdF(a?a.bounty:0)+'</b>'+(a?'<em class="note">'+Math.round(a.bounty/a.payoff*1000)/10+'% of payoff</em>':'')+'</div></div>'+
+  (p.est_basis?'<div class="note">'+esc(p.est_basis)+'</div>':'')+
+  '<div class="frow"><label class="fl">Status<select data-f="status">'+STATUSES.map(function(s){return '<option'+(s===p.status?' selected':'')+'>'+s+'</option>'}).join('')+'</select></label><label class="fl">Owner<input class="txt" data-f="owner" value="'+esc(p.owner)+'"></label></div>'+
+  (bp?'':'<div class="frow"><label class="fl">Cost line<select data-f="line">'+lineOpts(p.line)+'</select></label><label class="fl"><span>Est. $/yr '+EST()+'</span><input class="txt" data-f="est_savings" inputmode="numeric" placeholder="— (not sized)" value="'+(p.est_savings==null?'':p.est_savings)+'"></label></div>')+
+  '<div class="frow"><label class="fl">Start<input type="date" data-g="start" value="'+esc(r.start||'')+'"></label><label class="fl">Build days<input type="number" min="1" data-g="days" value="'+esc(r.days||30)+'"></label></div>'+
+  '<div class="frow"><label class="fl">Complete<select data-g="done"><option value="0">Not yet</option><option value="1"'+(x.done?' selected':'')+'>Yes</option></select></label><label class="fl">Completed on<input type="date" data-g="done_on" value="'+esc(r.done_on||'')+'"'+(x.done?'':' disabled')+'></label></div>'+
+  '<div class="kv sm"><div><span>'+(x.done?'Completed':'Go-live')+'</span><b>'+fmtD(x.live)+'</b></div><div><span>Proven ('+BR().proof_days+' days)</span><b>'+fmtD(x.proof)+'</b></div><div><span>Paid with</span><b>'+(x.pay&&a?mLabel(x.pay)+' payment':'—')+'</b></div></div>'+
+  '<label class="fl">Next step<textarea data-f="next_step" rows="1" placeholder="Add the next step">'+esc(p.next_step||'')+'</textarea></label>'+
+  (x.on?'<button class="lnk" data-off="'+esc(p.id)+'">Remove from plan</button>':'<button class="lnk" data-add="'+esc(p.id)+'">+ Add to plan</button>')+'</div>'}).join('')+'</div></section>';
  return out}
-function setRock(id,k,v){var R=rocks();R[id]=R[id]||{};R[id][k]=v;save(LS2.r,R)}
-function rockCsv(){var P=projects(),f=['id','idea','status','picked','kind','start','build_days','go_live','bounty_date','payoff','bounty_if_approved','approved'],B=LV().bounty;
- return f.join(',')+'\n'+P.map(function(p){var r=rockOf(p),live=r.start?addDays(r.start,+r.days||0):'',pr=live?addDays(live,B.proof_days):'';var v=[p.id,p.idea,p.status,r.picked,r.kind,r.start,r.days,live,pr,r.payoff,bountyCalc(p,r),approved(p)];return v.map(function(x){x=x==null?'':String(x);return /[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x}).join(',')}).join('\n')}
+function rockCsv(){var f=['id','idea','status','owner','approved','expected_payoff','ease','bounty','start','build_days','complete','completed_on','go_live','proven','paid_with'];
+ return f.join(',')+'\n'+planRows().map(function(x){var p=x.p,a=x.a,v=[p.id,p.idea,p.status,p.owner,!!a,a?a.payoff:(p.est_savings||''),a?a.ease:(p.ease||''),a?a.bounty:0,x.r.start||'',x.r.days||'',x.done,x.r.done_on||'',x.live,x.proof,a&&x.pay?x.pay:''];return v.map(function(z){z=z==null?'':String(z);return /[",\n]/.test(z)?'"'+z.replace(/"/g,'""')+'"':z}).join(',')}).join('\n')}
+function setProj(id,k,v){var P=projects(),i=P.findIndex(function(p){return p.id===id});if(i<0)return;P[i][k]=v;P[i].updated=todayS();setProjects(P)}
+function bindRocks(){
+ document.querySelectorAll('.pcard.rock').forEach(function(card){var id=card.dataset.id;
+  card.querySelectorAll('[data-f]').forEach(function(c){c.addEventListener('change',function(){var v=c.value.trim();if(c.dataset.f==='est_savings')v=v===''?null:(+v.replace(/[$,]/g,'')||null);if(c.dataset.f==='line'&&v==='')v=null;setProj(id,c.dataset.f,v);if(c.tagName!=='TEXTAREA')go('rocks')})});
+  card.querySelectorAll('[data-g]').forEach(function(c){c.addEventListener('change',function(){var s=gstate(),r=s.rows[id]||(s.rows[id]={days:30});var k=c.dataset.g,v=c.value;
+   if(k==='days')v=Math.max(1,parseInt(v||1,10));if(k==='done'){v=v==='1';if(v&&!r.done_on)r.done_on=todayS()}if(k==='start'&&v)r.on=true;r[k]=v;gsave(s);go('rocks')})});
+  var cb=card.querySelector('[data-act=confirm]');if(cb)cb.onclick=function(){setProj(id,'review_state','cliff-confirmed');setProj(id,'confirmed_by','Cliff');setProj(id,'confirmed_on',todayS());go('rocks')}});
+ document.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){var s=gstate(),id=b.dataset.add,r=s.rows[id]||{days:30};r.on=true;if(!r.start)r.start=todayS();s.rows[id]=r;gsave(s);go('rocks')}});
+ document.querySelectorAll('[data-off]').forEach(function(b){b.onclick=function(){var s=gstate(),r=s.rows[b.dataset.off];if(r)r.on=false;gsave(s);go('rocks')}});
+ document.querySelectorAll('[data-mv]').forEach(function(b){b.onclick=function(){var s=gstate(),i=s.order.indexOf(b.dataset.id),j=i+(+b.dataset.mv);if(j<0||j>=s.order.length)return;var t=s.order[i];s.order[i]=s.order[j];s.order[j]=t;gsave(s);go('rocks')}});
+ /* drag build bars (pointer events: mouse, pen and touch) */
+ document.querySelectorAll('.gbar[data-g]').forEach(function(bar){bar.addEventListener('pointerdown',function(ev){ev.preventDefault();var id=bar.dataset.g,s=gstate(),r=s.rows[id];if(!r)return;
+  var resize=!!ev.target.dataset.h,x0=ev.clientX,L0=parseFloat(bar.style.left),W0=parseFloat(bar.style.width),dd=0;bar.setPointerCapture(ev.pointerId);bar.classList.add('drag');
+  var mv=function(e){dd=Math.round((e.clientX-x0)/GPX);if(resize)bar.style.width=Math.max(GPX,W0+dd*GPX)+'px';else bar.style.left=(L0+dd*GPX)+'px'};
+  var up=function(){bar.removeEventListener('pointermove',mv);bar.removeEventListener('pointerup',up);bar.removeEventListener('pointercancel',up);bar.classList.remove('drag');
+   if(dd){if(resize)r.days=Math.max(1,(+r.days||1)+dd);else{r.start=addDays(r.start,dd);if(r.done&&r.done_on)r.done_on=addDays(r.done_on,dd)}gsave(s);var sc=$('#gwrap').scrollLeft;go('rocks');var g=$('#gwrap');if(g)g.scrollLeft=sc;window.scrollTo(0,window._gy||0)}};
+  window._gy=window.scrollY;bar.addEventListener('pointermove',mv);bar.addEventListener('pointerup',up);bar.addEventListener('pointercancel',up)})});
+ $('#padd').onclick=function(){var P=projects(),n=P.reduce(function(m,p){return Math.max(m,+p.id.slice(1)||0)},0)+1;P.push({id:'P'+String(n).padStart(2,'0'),line:null,idea:'New project',owner:'Cliff',status:'Idea',est_savings:null,est_basis:'',source:'Cliff',next_step:'',review_state:'cliff-confirmed',suggested_by:'Cliff',confirmed_by:'Cliff',confirmed_on:todayS(),updated:todayS()});setProjects(P);go('rocks')};
+ $('#rjson').onclick=function(){dl('big-rocks-plan.json',JSON.stringify({exported:new Date().toISOString(),plan:gstate(),projects:projects()},null,1),'application/json')};
+ $('#rcsv').onclick=function(){dl('big-rocks-plan.csv',rockCsv(),'text/csv')};
+ $('#rimp').onchange=function(ev){var f=ev.target.files[0];if(!f)return;f.text().then(function(s){try{var j=JSON.parse(s);if(j.plan&&j.plan.rows)gsave(j.plan);if(Array.isArray(j.projects))setProjects(j.projects);go('rocks')}catch(e){alert('Not a Big Rocks export file')}})};
+ $('#rreset').onclick=function(){if(confirm('Discard your plan and project edits in this browser?')){localStorage.removeItem(LSG);localStorage.removeItem(LS.p);go('rocks')}}
+}
 function bindV2(t){
  if(t==='live'){var b=$('#bsave');if(b)b.onchange=function(){var n=+b.value.replace(/[$,\s]/g,'');save(LS2.s,isNaN(n)?null:n);go('live')};var bp=$('#bproj');if(bp)bp.onclick=function(){var c=LV().estimates[LV().estimates.length-1];save(LS2.s,Math.round(c.under*12/1000)*1000);go('live')};var bz=$('#bzero');if(bz)bz.onclick=function(){localStorage.removeItem(LS2.s);go('live')}}
- if(t==='rocks'){
-  document.querySelectorAll('.pcard.rock').forEach(function(card){var id=card.dataset.id;
-   card.querySelectorAll('[data-r]').forEach(function(c){c.addEventListener('change',function(){var k=c.dataset.r,v=c.type==='checkbox'?c.checked:c.value;if(k==='days')v=Math.max(0,parseInt(v||0,10));if(k==='payoff')v=+String(v).replace(/[$,\s]/g,'')||0;if(k==='under_day')v=v==='1';setRock(id,k,v);go('rocks')})});
-   card.querySelectorAll('[data-p]').forEach(function(c){c.addEventListener('change',function(){var P=projects(),i=P.findIndex(function(p){return p.id===id});if(i>=0){P[i][c.dataset.p]=c.value;P[i].updated=new Date().toISOString().slice(0,10);setProjects(P)}go('rocks')})})});
-  $('#rjson').onclick=function(){dl('big-rocks-plan.json',JSON.stringify({exported:new Date().toISOString(),rocks:rocks(),statuses:projects().map(function(p){return {id:p.id,status:p.status}})},null,1),'application/json')};
-  $('#rcsv').onclick=function(){dl('big-rocks-plan.csv',rockCsv(),'text/csv')};
-  $('#rimp').onchange=function(ev){var f=ev.target.files[0];if(!f)return;f.text().then(function(s){try{var j=JSON.parse(s);if(j.rocks)save(LS2.r,j.rocks);if(j.statuses){var P=projects();j.statuses.forEach(function(x){var p=P.find(function(q){return q.id===x.id});if(p&&STATUSES.indexOf(x.status)>=0)p.status=x.status});setProjects(P)}go('rocks')}catch(e){alert('Not a Big Rocks export file')}})};
-  $('#rreset').onclick=function(){if(confirm('Discard your Big Rocks edits in this browser?')){localStorage.removeItem(LS2.r);go('rocks')}}}
+ if(t==='rocks')bindRocks()
 }
