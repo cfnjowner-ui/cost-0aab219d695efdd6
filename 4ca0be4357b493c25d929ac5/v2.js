@@ -90,6 +90,7 @@ function vLive(){var v=LV(),h=v.history,e=v.estimates,cur=e[e.length-1],prev=e[0
 var LSG='ccb_gantt_v1', GPX=3;
 function BR(){return LV().bounty}
 function approvedOf(p){var a=(BR().approved||{})[p.id];return a||null}
+function bountyLabel(a){return a&&a.bounty_label?a.bounty_label:(a?usdF(a.bounty):usdF(0))}
 function diffOf(a,p){var d=(a&&a.difficulty!=null)?a.difficulty:(p&&p.difficulty!=null)?p.difficulty:null;if(d==null){var e=(a&&a.ease!=null)?a.ease:(p&&p.ease);if(e!=null)d=6-e}return d}
 function diffLabel(d){if(!d)return '—';var B=BR(),lab=(B.difficulty_labels||{})[d]||'',fac=(B.difficulty_factor||{})[d];return d+' · '+lab+(fac!=null?' ×'+Number(fac).toFixed(2):'')}
 function gstate(){var s=load(LSG,null);if(!s)s={order:[],rows:{}};var P=projects();
@@ -130,7 +131,7 @@ function gantt(rows){var B=BR(),t=todayS(),on=rows.filter(function(x){return x.o
  cs+='</svg>';
  var head='<div class="gmonths" style="width:'+W+'px">'+months.map(function(k){var xa=x(k+'-01');return '<div class="gm" style="left:'+xa+'px;width:'+(x(nextMonth(k)+'-01')-xa)+'px">'+mLabel(k)+'</div>'}).join('')+'</div>';
  var tl=(t>=d0&&t<dEnd)?'<div class="gtoday" style="left:'+x(t)+'px"><span>today</span></div>':'';
- var body=rows.map(function(r,i){var p=r.p,lab='<div class="glab"><span class="gord"><button data-mv="-1" data-id="'+esc(p.id)+'" aria-label="Move up"'+(i?'':' disabled')+'>▲</button><button data-mv="1" data-id="'+esc(p.id)+'" aria-label="Move down"'+(i<rows.length-1?'':' disabled')+'>▼</button></span><span class="gname"><b>'+esc(p.id)+'</b> '+esc(shortIdea(p.idea))+'<em>'+(r.a?'Bounty '+usdF(r.bounty):'Pending approval')+'</em></span></div>';
+ var body=rows.map(function(r,i){var p=r.p,lab='<div class="glab"><span class="gord"><button data-mv="-1" data-id="'+esc(p.id)+'" aria-label="Move up"'+(i?'':' disabled')+'>▲</button><button data-mv="1" data-id="'+esc(p.id)+'" aria-label="Move down"'+(i<rows.length-1?'':' disabled')+'>▼</button></span><span class="gname"><b>'+esc(p.id)+'</b> '+esc(shortIdea(p.idea))+'<em>'+(r.a?(r.a.bounty_label||('Bounty '+usdF(r.bounty))):'Pending approval')+'</em></span></div>';
   if(!r.on)return '<div class="grow">'+lab+'<div class="gtrack" style="width:'+W+'px"><button class="gadd" data-add="'+esc(p.id)+'">+ Add to plan</button></div></div>';
   var xs=x(r.r.start),xl=x(r.live),xp=x(r.proof);
   return '<div class="grow">'+lab+'<div class="gtrack" style="width:'+W+'px">'+
@@ -158,7 +159,8 @@ function vRocks(){var B=BR(),rows=planRows(),P=projects(),nA=Object.keys(B.appro
   return '<div class="pcard rock'+(a?' on':'')+'" data-id="'+esc(p.id)+'"><div class="phead"><span class="pid">'+esc(p.id)+'</span>'+(a?'<span class="pill ok">Bounty approved</span>':'<span class="pill bot">Pending Andrew approval</span>')+(confirmed?'':'<button data-act="confirm">Confirm</button>')+'</div>'+
   (bp?'<div class="ptitle">'+esc(p.idea)+'</div>':'<label class="fl">Project<textarea data-f="idea" rows="2">'+esc(p.idea)+'</textarea></label>')+
   (p.outcome?'<div class="note">'+esc(p.outcome)+'</div>':'')+
-  '<div class="kv sm"><div><span>Expected payoff '+EST()+'</span><b>'+(a?usdF(a.payoff)+'/yr':(p.est_savings?usdF(p.est_savings)+'/yr':'not sized'))+'</b></div><div><span>Difficulty</span><b>'+diffLabel(diffOf(a,p))+'</b></div><div><span>Bounty</span><b>'+usdF(a?a.bounty:0)+'</b>'+(a?'<em class="note">'+Math.round(a.bounty/a.payoff*1000)/10+'% of payoff</em>':'')+'</div></div>'+
+  '<div class="kv sm"><div><span>Expected payoff '+EST()+'</span><b>'+(a?usdF(a.payoff)+'/yr':(p.est_savings?usdF(p.est_savings)+'/yr':'not sized'))+'</b></div><div><span>Difficulty</span><b>'+diffLabel(diffOf(a,p))+'</b></div><div><span>Bounty</span><b>'+bountyLabel(a)+'</b>'+(a&&!a.bounty_label?'<em class="note">'+Math.round(a.bounty/a.payoff*1000)/10+'% of payoff</em>':'')+'</div></div>'+
+  (a&&a.measure_line?'<div class="note">'+esc(a.measure_line)+'</div>':'')+
   (p.est_basis?'<div class="note">'+esc(p.est_basis)+'</div>':'')+
   '<div class="frow"><label class="fl">Status<select data-f="status">'+STATUSES.map(function(s){return '<option'+(s===p.status?' selected':'')+'>'+s+'</option>'}).join('')+'</select></label><label class="fl">Owner<input class="txt" data-f="owner" value="'+esc(p.owner)+'"></label></div>'+
   (bp?'':'<div class="frow"><label class="fl">Cost line<select data-f="line">'+lineOpts(p.line)+'</select></label><label class="fl"><span>Est. $/yr '+EST()+'</span><input class="txt" data-f="est_savings" inputmode="numeric" placeholder="— (not sized)" value="'+(p.est_savings==null?'':p.est_savings)+'"></label></div>')+
