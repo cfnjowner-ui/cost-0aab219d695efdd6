@@ -98,6 +98,8 @@ function gstate(){var s=load(LSG,null);if(!s)s={order:[],rows:{}};var P=projects
  s.order=s.order.filter(function(id){return P.some(function(p){return p.id===id})});
  /* owner order override: adopt the file order (= owner order) once per revision, even if this browser saved its own order */
  var rev=D.project_order_rev;if(rev&&s.owner_rev!==rev){var want=P.map(function(p){return p.id});s.order=want.concat(s.order.filter(function(id){return want.indexOf(id)<0}));s.owner_rev=rev;gsave(s)}
+ /* owner timing waterfall: adopt the owner start dates once per plan revision, even if this browser saved its own dates */
+ var prev=D.project_plan_rev;if(prev&&s.plan_rev!==prev){var ps=D.project_plan_starts||{};Object.keys(ps).forEach(function(id){var r=s.rows[id]||(s.rows[id]={days:30});r.start=ps[id];r.on=true});s.plan_rev=prev;gsave(s)}
  return s}
 function gsave(s){save(LSG,s)}
 function addDays(s,n){var d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)}
