@@ -95,7 +95,10 @@ function diffOf(a,p){var d=(a&&a.difficulty!=null)?a.difficulty:(p&&p.difficulty
 function diffLabel(d){if(!d)return '—';var B=BR(),lab=(B.difficulty_labels||{})[d]||'',fac=(B.difficulty_factor||{})[d];return d+' · '+lab+(fac!=null?' ×'+Number(fac).toFixed(2):'')}
 function gstate(){var s=load(LSG,null);if(!s)s={order:[],rows:{}};var P=projects();
  P.forEach(function(p){if(s.order.indexOf(p.id)<0)s.order.push(p.id);if(!s.rows[p.id]&&p.plan_start)s.rows[p.id]={start:p.plan_start,days:p.plan_days||30,on:true}});
- s.order=s.order.filter(function(id){return P.some(function(p){return p.id===id})});return s}
+ s.order=s.order.filter(function(id){return P.some(function(p){return p.id===id})});
+ /* owner order override: adopt the file order (= owner order) once per revision, even if this browser saved its own order */
+ var rev=D.project_order_rev;if(rev&&s.owner_rev!==rev){var want=P.map(function(p){return p.id});s.order=want.concat(s.order.filter(function(id){return want.indexOf(id)<0}));s.owner_rev=rev;gsave(s)}
+ return s}
 function gsave(s){save(LSG,s)}
 function addDays(s,n){var d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)}
 function dDiff(a,b){return Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5)}
